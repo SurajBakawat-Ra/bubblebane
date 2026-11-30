@@ -927,18 +927,20 @@ export default class GameScene extends Phaser.Scene {
       g.strokeRect(-w / 2 + 1, -16, w - 2, 32);
       const t = new PixelText(this, 0, -11, label, { align: 'center', color: COL.bone });
       c.add([g, t]);
-      c.setSize(w, 34);
-      c.setInteractive(new Phaser.Geom.Rectangle(-w / 2, -17, w, 34), Phaser.Geom.Rectangle.Contains);
-      return c;
+      const zone = this.add.zone(x - w / 2, 221, w, 34)
+        .setOrigin(0, 0)
+        .setDepth(41)
+        .setInteractive({ useHandCursor: true });
+      return { visual: c, zone };
     };
     const state = { dir: 0, fire: false };
     const left = mk(38, '◀');
     const right = mk(98, '▶');
     const fire = mk(430, 'FIRE', 62);
     const press = (btn, on, off) => {
-      btn.on('pointerdown', () => { btn.setAlpha(0.8); on(); });
-      btn.on('pointerup', () => { btn.setAlpha(0.42); off(); });
-      btn.on('pointerout', () => { btn.setAlpha(0.42); off(); });
+      btn.zone.on('pointerdown', () => { btn.visual.setAlpha(0.8); on(); });
+      btn.zone.on('pointerup', () => { btn.visual.setAlpha(0.42); off(); });
+      btn.zone.on('pointerout', () => { btn.visual.setAlpha(0.42); off(); });
     };
     press(left, () => { state.dir = -1; }, () => { if (state.dir === -1) state.dir = 0; });
     press(right, () => { state.dir = 1; }, () => { if (state.dir === 1) state.dir = 0; });
@@ -1380,7 +1382,12 @@ export default class GameScene extends Phaser.Scene {
     };
     // veterans don't have to sit through the card every restart
     this.input.keyboard.on('keydown', begin);
-    if (shade.setInteractive) shade.setInteractive({ useHandCursor: true }).once('pointerdown', begin);
+    const introHitZone = this.add.zone(0, 0, W, H)
+      .setOrigin(0, 0)
+      .setDepth(51)
+      .setInteractive({ useHandCursor: true });
+    introHitZone.once('pointerdown', begin);
+    c.once('destroy', () => introHitZone.destroy());
     this.tweens.add({
       targets: c, alpha: 1, duration: 250, yoyo: true, hold: 1150, onComplete: begin,
     });
@@ -1482,7 +1489,7 @@ export default class GameScene extends Phaser.Scene {
     this.phase = win ? 'clear' : 'fail';
     this.physics.pause();
     this.combo = 0;
-    this.touchButtons?.forEach((b) => { b.disableInteractive(); b.setVisible(false); });
+    this.touchButtons?.forEach(({ visual, zone }) => { zone.disableInteractive(); visual.setVisible(false); });
 
     let bonus = 0;
     let starCount = 0;
@@ -1554,11 +1561,14 @@ export default class GameScene extends Phaser.Scene {
     const tint = () => (primary ? COL.gold : COL.bone);
     const lab = text(this, 0, -4, label, { align: 'center', color: tint() });
     btn.add([g, lab]);
-    btn.setSize(w, h);
-    btn.setInteractive(new Phaser.Geom.Rectangle(-w / 2, -h / 2, w, h), Phaser.Geom.Rectangle.Contains);
-    btn.on('pointerover', () => { draw(true); lab.setColor(COL.gold); audio.sfx('ui'); });
-    btn.on('pointerout', () => { draw(false); lab.setColor(tint()); });
-    btn.on('pointerdown', () => { audio.sfx('select'); fn(); });
+    const zone = this.add.zone(x - w / 2, y - h / 2, w, h)
+      .setOrigin(0, 0)
+      .setDepth(59)
+      .setInteractive({ useHandCursor: true });
+    zone.on('pointerover', () => { draw(true); lab.setColor(COL.gold); audio.sfx('ui'); });
+    zone.on('pointerout', () => { draw(false); lab.setColor(tint()); });
+    zone.on('pointerdown', () => { audio.sfx('select'); fn(); });
+    btn.once('destroy', () => zone.destroy());
     return btn;
   }
 
@@ -1890,9 +1900,11 @@ export default class GameScene extends Phaser.Scene {
     pc.fillRect(-10, -7, 1, 3);
     pc.fillRect(9, -7, 1, 3);
     pauseChip.add([pc, new PixelText(this, 0, -4, 'II', { align: 'center', color: COL.dim })]);
-    pauseChip.setSize(20, 16);
-    pauseChip.setInteractive(new Phaser.Geom.Rectangle(-10, -7, 20, 16), Phaser.Geom.Rectangle.Contains);
-    pauseChip.on('pointerdown', () => this.togglePause());
+    const pauseHitZone = this.add.zone(452, 23, 20, 16)
+      .setOrigin(0, 0)
+      .setDepth(42)
+      .setInteractive({ useHandCursor: true });
+    pauseHitZone.on('pointerdown', () => this.togglePause());
 
     if (this.isNet) {
       this.hudLink = text(this, 10, 250, '', { color: COL.cool, scale: 1 });

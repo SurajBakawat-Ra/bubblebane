@@ -400,10 +400,12 @@ export function button(scene, x, y, label, onClick, opts = {}) {
   draw(false);
   const t = new PixelText(scene, 0, -4, label, { align: 'center', color: opts.color ?? COL.bone });
   c.add([g, t]);
-  c.setSize(w, h);
-  c.setInteractive(new Phaser.Geom.Rectangle(-w / 2, -h / 2, w, h), Phaser.Geom.Rectangle.Contains);
-  c.on('pointerover', () => { draw(true); t.setColor(COL.gold); audio.sfx('ui'); });
-  c.on('pointerout', () => { draw(false); t.setColor(opts.color ?? COL.bone); });
-  c.on('pointerdown', () => { audio.sfx('select'); onClick?.(); });
+  const zone = scene.add.zone(x - w / 2, y - h / 2, w, h)
+    .setOrigin(0, 0)
+    .setInteractive({ useHandCursor: true });
+  zone.on('pointerover', () => { draw(true); t.setColor(COL.gold); audio.sfx('ui'); });
+  zone.on('pointerout', () => { draw(false); t.setColor(opts.color ?? COL.bone); });
+  zone.on('pointerdown', () => { audio.sfx('select'); onClick?.(); });
+  c.once('destroy', () => zone.destroy());
   return c;
 }
