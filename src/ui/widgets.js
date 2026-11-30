@@ -238,7 +238,13 @@ export class Menu {
         scale: this.scale, align: 'center', color: COL.dim,
       }).setDepth(opts.depth ?? 10);
       this.texts.push(t);
-      const zone = scene.add.zone(this.x - this.width / 2, this.y + i * this.gap - this.gap / 2, this.width, this.gap)
+      const hitHeight = this.gap - 4;
+      const zone = scene.add.zone(
+        this.x - this.width / 2,
+        this.y + i * this.gap - hitHeight / 2,
+        this.width,
+        hitHeight,
+      )
         .setOrigin(0, 0)
         .setInteractive({ useHandCursor: true })
         .setDepth(opts.depth ?? 10);
