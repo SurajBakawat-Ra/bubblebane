@@ -111,6 +111,8 @@ export default class LobbyScene extends Phaser.Scene {
   }
 
   clearBody() {
+    this.bodyButtons?.forEach((zone) => zone.destroy());
+    this.bodyButtons = [];
     this.body.removeAll(true);
     if (this.promptText) this.promptText.destroy();
   }
@@ -164,11 +166,13 @@ export default class LobbyScene extends Phaser.Scene {
     draw(false);
     const t = text(this, 0, -4, label, { align: 'center', color: COL.bone });
     c.add([g, t]);
-    c.setSize(w, h);
-    c.setInteractive(new Phaser.Geom.Rectangle(-w / 2, -h / 2, w, h), Phaser.Geom.Rectangle.Contains);
-    c.on('pointerover', () => { draw(true); t.setColor(COL.cool); audio.sfx('ui'); });
-    c.on('pointerout', () => { draw(false); t.setColor(COL.bone); });
-    c.on('pointerdown', () => { audio.sfx('select'); onClick(); });
+    const zone = this.add.zone(x - w / 2, y - h / 2, w, h)
+      .setOrigin(0, 0)
+      .setInteractive({ useHandCursor: true });
+    zone.on('pointerover', () => { draw(true); t.setColor(COL.cool); audio.sfx('ui'); });
+    zone.on('pointerout', () => { draw(false); t.setColor(COL.bone); });
+    zone.on('pointerdown', () => { audio.sfx('select'); onClick(); });
+    (this.bodyButtons ||= []).push(zone);
     return c;
   }
 
@@ -264,9 +268,11 @@ export default class LobbyScene extends Phaser.Scene {
     g.strokeRect(-w / 2 + 0.5, -h / 2 + 0.5, w - 1, h - 1);
     const t = text(this, 0, -4, label, { align: 'center', color: COL.bone });
     c.add([g, t]);
-    c.setSize(w, h);
-    c.setInteractive(new Phaser.Geom.Rectangle(-w / 2, -h / 2, w, h), Phaser.Geom.Rectangle.Contains);
-    c.on('pointerdown', () => { audio.sfx('select'); onClick(); });
+    const zone = this.add.zone(x - w / 2, y - h / 2, w, h)
+      .setOrigin(0, 0)
+      .setInteractive({ useHandCursor: true });
+    zone.on('pointerdown', () => { audio.sfx('select'); onClick(); });
+    (this.bodyButtons ||= []).push(zone);
     return c;
   }
 
