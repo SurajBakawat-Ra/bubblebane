@@ -177,7 +177,7 @@ export default class GameScene extends Phaser.Scene {
     this.chainGfx = this.add.graphics().setDepth(6);
     this.fxGfx = this.add.graphics().setDepth(7);
 
-    const count = this.mode === 'local' ? 2 : 1;
+    const count = this.mode === 'local' || this.isNet ? 2 : 1;
     for (let i = 0; i < count; i++) this.createWarden(i, i === 0 ? this.level.spawn.x : this.level.spawn.x + 40, FLOOR);
 
     if (!this.endless) {
