@@ -7,6 +7,7 @@ import GameScene from './game/GameScene.js';
 import LobbyScene from './scenes/LobbyScene.js';
 import SettingsScene from './scenes/SettingsScene.js';
 import { audio } from './audio/audio.js';
+import { loadBalance } from './systems/balance.js';
 
 export const GAME_W = 480;
 export const GAME_H = 270;
@@ -34,19 +35,28 @@ const config = {
   scene: [BootScene, TitleScene, MapScene, LobbyScene, SettingsScene, GameScene],
 };
 
-const game = new Phaser.Game(config);
-window.__game = game;
+export let game = null;
 
-// Unlock the synth on the first real gesture, as browsers insist.
-const unlock = () => {
-  audio.init();
-  audio.resume();
-  if (!game.scene.isActive('Boot')) audio.playMusic('title');
-};
-window.addEventListener('pointerdown', unlock, { once: true });
-window.addEventListener('keydown', unlock, { once: true });
-window.addEventListener('touchstart', unlock, { once: true });
+async function start() {
+  // public/balance.json first, so the first stage already plays with tuned numbers
+  await loadBalance();
 
-document.addEventListener('contextmenu', (e) => e.preventDefault());
+  game = new Phaser.Game(config);
+  window.__game = game;
+
+  // Unlock the synth on the first real gesture, as browsers insist.
+  const unlock = () => {
+    audio.init();
+    audio.resume();
+    if (!game.scene.isActive('Boot')) audio.playMusic('title');
+  };
+  window.addEventListener('pointerdown', unlock, { once: true });
+  window.addEventListener('keydown', unlock, { once: true });
+  window.addEventListener('touchstart', unlock, { once: true });
+
+  document.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+start();
 
 export default game;

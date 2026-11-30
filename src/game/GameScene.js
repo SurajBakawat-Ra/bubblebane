@@ -7,6 +7,7 @@ import { BUBBLE_TYPES, RADII, PICKUPS } from '../data/bubbles.js';
 import { paintLevel } from '../art/tiles.js';
 import { audio } from '../audio/audio.js';
 import { save } from '../systems/save.js';
+import { BAL } from '../systems/balance.js';
 import * as P from '../art/paint.js';
 
 const W = 480;
@@ -15,17 +16,14 @@ const FLOOR = 240;
 // the ceiling teeth: an orb whose top crosses this is shredded
 const CEIL = 26;
 const MAX_ORB = RADII.length - 1;
-// every bounce must clear this many pixels above the floor
-const MIN_HOP = 120;
 
 const PICKUP_KEYS = ['rapid', 'double', 'boots', 'shield', 'heart', 'coin', 'sticky', 'hoarfrost', 'sands'];
+// every bounce must clear BAL.physics.minHop pixels above the floor
 const PICKUP_TEX = {
   rapid: 'pick_rapid', double: 'pick_double', boots: 'pick_boots', shield: 'pick_shield',
   heart: 'pick_heart', coin: 'pick_coin', rimewand: 'pick_rimewand', flail: 'pick_flail',
   sticky: 'pick_sticky', hoarfrost: 'pick_hoarfrost', sands: 'pick_sands',
 };
-// how long a single ward's frost holds the hall
-const FROST_TIME = 7;
 
 function segCircle(x1, y1, x2, y2, cx, cy, r) {
   const dx = x2 - x1;
@@ -272,7 +270,7 @@ export default class GameScene extends Phaser.Scene {
       glow,
       shadow,
       face: index === 0 ? 1 : -1,
-      lives: 3,
+      lives: BAL.player.startingLives,
       invuln: 0,
       shield: false,
       rapid: 0,
@@ -306,18 +304,20 @@ export default class GameScene extends Phaser.Scene {
     const pad = Math.ceil(r * 0.45) + 4;
     spr.body.setCircle(r, spr.width / 2 - r, pad);
     spr.body.setAllowGravity(true);
-    spr.body.setGravityY(240 * def.gravity);
+    spr.body.setGravityY(BAL.physics.gravity * def.gravity);
     // elastic sideways, but each fall loses some lift so a plain bounce settles
     // well under the ceiling teeth
-    spr.body.setBounce(1, 0.72);
+    spr.body.setBounce(BAL.physics.bounceX, BAL.physics.bounceY);
     // the vertical cap keeps a hard knock from flinging an orb clean out of
     // the hall; ordinary bounces stay low because of the bounce damping above
-    spr.body.setMaxVelocity(320, 250);
+    spr.body.setMaxVelocity(BAL.physics.maxVelocityX, BAL.physics.maxVelocityY);
     const speed = def.speed * 0.9;
+    const [pushXMin, pushXMax] = BAL.physics.spawnVelocityX;
+    const [pushYMin, pushYMax] = BAL.physics.spawnVelocityY;
     // fresh orbs drop into the hall; only a bounce or a split sends them up
     spr.setVelocity(
-      (vx != null ? vx : (Math.random() < 0.5 ? -1 : 1) * (44 + Math.random() * 52)) * speed,
-      (vy != null ? vy : 24 + Math.random() * 54) * speed,
+      (vx != null ? vx : (Math.random() < 0.5 ? -1 : 1) * (pushXMin + Math.random() * (pushXMax - pushXMin))) * speed,
+      (vy != null ? vy : pushYMin + Math.random() * (pushYMax - pushYMin)) * speed,
     );
     spr.setDepth(8);
     if (typeKey === 'wraith') spr.setAlpha(0.78);
@@ -389,9 +389,9 @@ export default class GameScene extends Phaser.Scene {
     this.ring(hitX ?? b.x, hitY ?? b.y, color, heft);
     audio.sfx('pop', { size: b.size, combo: this.combo });
 
-    this.comboTimer = 2.3;
-    this.combo = Math.min(12, this.combo + 1);
-    const mult = 1 + Math.max(0, this.combo - 1) * 0.25;
+    this.comboTimer = BAL.scoring.comboWindow;
+    this.combo = Math.min(BAL.scoring.comboMax, this.combo + 1);
+    const mult = 1 + Math.max(0, this.combo - 1) * BAL.scoring.comboStep;
     const pts = Math.round(def.score * (MAX_ORB - b.size + 1) * mult);
     this.score += pts;
     this.floatText(b.x, b.y - 6, '+' + pts, this.combo > 2 ? COL.gold : COL.bone);
@@ -405,7 +405,7 @@ export default class GameScene extends Phaser.Scene {
       const drift = Phaser.Math.Clamp(pvx / 900, -0.45, 0.45);
       const spread = (def.spray ?? 1) * (0.55 + Math.random() * 0.25);
       // enough lift to reach the ceiling teeth from the upper half of the hall
-      const speed = 285 + Math.random() * 70;
+      const speed = BAL.physics.splitSpeedMin + Math.random() * BAL.physics.splitSpeedRange;
       // siblings are born a shoulder apart, so they do not clip each other and
       // cancel the upward launch on the very first frame
       const off = RADII[b.size + 1] + 2;
@@ -414,7 +414,7 @@ export default class GameScene extends Phaser.Scene {
         const child = this.spawnBubble(b.x + dir * off, b.y, b.size + 1, b.typeKey, Math.cos(a) * speed, 0);
         if (child) {
           // a clean upward kick, whatever the orb's own speed flavour is
-          child.sprite.body.setVelocity(Math.cos(a) * speed, -240);
+          child.sprite.body.setVelocity(Math.cos(a) * speed, -BAL.physics.splitKick);
           child.sprite.setTintFill(0xffffff);
           this.time.delayedCall(90, () => {
             if (child.alive && child.sprite) child.sprite.clearTint();
@@ -425,7 +425,7 @@ export default class GameScene extends Phaser.Scene {
       audio.sfx('split');
     } else {
       // smallest orbs sometimes leave a gift
-      if (Math.random() < def.drop + (this.combo > 5 ? 0.1 : 0)) {
+      if (Math.random() < def.drop + (this.combo > 5 ? BAL.pickups.dropLuckBonus : 0)) {
         this.dropPickup(b.x, b.y, def.key);
       }
     }
@@ -446,7 +446,7 @@ export default class GameScene extends Phaser.Scene {
     this.ring(bx, CEIL + 3, color, heft * 0.8);
     this.shake(40, 0.0018);
     audio.sfx('pop', { size: b.size, combo: 0 });
-    const pts = 30 - b.size * 5;
+    const pts = BAL.physics.ceilingKillScore - b.size * BAL.physics.ceilingKillScorePerSize;
     this.score += pts;
     this.floatText(bx, CEIL + 12, '+' + pts, COL.gold);
     this.checkClear();
@@ -487,14 +487,14 @@ export default class GameScene extends Phaser.Scene {
       }
 
       // Guaranteed floor hop. However slowly an orb arrives at the floor, the
-      // bounce it leaves with must peak at least MIN_HOP pixels above the
+      // bounce it leaves with must peak at least minHop pixels above the
       // ground, so it can never settle into a roller. Orbs that are still
       // falling are left alone, so they keep diving at the warden.
       const g = Math.max(120, 240 * b.def.gravity);
       const aboveFloor = Math.max(0, FLOOR - body.bottom);
       const rise = body.velocity.y < 0 ? (body.velocity.y * body.velocity.y) / (2 * g) : 0;
-      if (aboveFloor < 10 && (body.blocked.down || (body.velocity.y < 0 && rise < MIN_HOP))) {
-        body.velocity.y = -Math.min(250, Math.sqrt(2 * g * (aboveFloor + MIN_HOP)));
+      if (aboveFloor < 10 && (body.blocked.down || (body.velocity.y < 0 && rise < BAL.physics.minHop))) {
+        body.velocity.y = -Math.min(250, Math.sqrt(2 * g * (aboveFloor + BAL.physics.minHop)));
         if (Math.abs(body.velocity.x) < 30) {
           body.velocity.x += (Math.random() < 0.5 ? -1 : 1) * (30 + Math.random() * 24);
         }
@@ -557,23 +557,26 @@ export default class GameScene extends Phaser.Scene {
   /* ------------------------------------------------------------ harpoons -- */
 
   fireHarpoon(p) {
-    const lim = p.twin > 0 ? 2 : 1;
+    const HB = BAL.harpoon;
+    const lim = p.twin > 0 ? HB.twinLimit : 1;
     if (p.cooldown > 0 || p.harpoons.length >= lim || p.downed) return;
     const kind = p.weapon && p.weaponT > 0 ? p.weapon : p.sticky > 0 ? 'sticky' : 'chain';
     // the anchor spends itself on the shot it pins
     if (kind === 'sticky') p.sticky = 0;
-    p.cooldown = kind === 'lance' ? 0.44
-      : kind === 'flail' ? 0.5
-        : kind === 'sticky' ? 0.5
-          : p.rapid > 0 ? 0.19 : 0.36;
+    const stats = HB[kind] ?? HB.default;
+    p.cooldown = kind === 'chain' && p.rapid > 0 ? HB.default.rapidCooldown : stats.cooldown;
     p.fireAnim = 0.16;
     const hx = p.sprite.x + p.face * 6;
-    const hy = p.sprite.y - 24;
-    const reach = kind === 'lance' ? 330 : kind === 'sticky' ? 300 : kind === 'flail' ? 250 : 230;
+    const hy = p.sprite.y - HB.originAboveFeet;
+    // nothing climbs past the ceiling teeth
+    const max = Math.max(8, Math.min(stats.reach, hy - CEIL));
+    // the plain chain is tuned by how long it takes to reach the ceiling
+    const speed = kind === 'chain'
+      ? max / Math.max(0.05, HB.default.timeToCeiling)
+      : stats.speed;
     p.harpoons.push({
-      owner: p, x: hx, baseY: hy, len: 0, max: Math.min(reach, hy - 8),
-      state: 'out', hitCd: 0, kind, stickT: 0,
-      speed: kind === 'lance' ? 1000 : kind === 'flail' ? 640 : 660,
+      owner: p, x: hx, baseY: hy, len: 0, max,
+      state: 'out', hitCd: 0, kind, stickT: 0, speed,
     });
     audio.sfx('shoot');
   }
@@ -592,7 +595,7 @@ export default class GameScene extends Phaser.Scene {
         } else if (h.state === 'out') {
           h.len = Math.min(h.max, h.len + (h.speed || 660) * dt);
         } else {
-          h.len -= 900 * dt;
+          h.len -= BAL.harpoon.returnSpeed * dt;
           if (h.len <= 0) {
             p.harpoons.splice(i, 1);
             continue;
@@ -608,7 +611,7 @@ export default class GameScene extends Phaser.Scene {
           if (this.level.grid[gy]?.[gx]) {
             if (h.kind === 'sticky') {
               h.state = 'stuck';
-              h.stickT = 2.8;
+              h.stickT = BAL.harpoon.sticky.holdSeconds;
               this.burst(h.x, tip, 0x7fe0b4, 8, 60);
               this.ring(h.x, tip, 0x7fe0b4, 0.7);
             } else {
@@ -620,7 +623,7 @@ export default class GameScene extends Phaser.Scene {
           if (h.state === 'out' && h.len >= h.max) {
             if (h.kind === 'sticky') {
               h.state = 'stuck';
-              h.stickT = 2.8;
+              h.stickT = BAL.harpoon.sticky.holdSeconds;
               this.burst(h.x, tip, 0x7fe0b4, 8, 60);
               this.ring(h.x, tip, 0x7fe0b4, 0.7);
             } else {
@@ -638,7 +641,7 @@ export default class GameScene extends Phaser.Scene {
             // must still be reachable
             // the lance's head spreads as it climbs; the anchor line is fatter
             const reach = b.r + (h.kind === 'lance'
-              ? 2 + 9 * Math.min(1, h.len / (h.max || 1))
+              ? BAL.harpoon.lance.spreadBase + BAL.harpoon.lance.spreadMax * Math.min(1, h.len / (h.max || 1))
               : h.kind === 'sticky' ? 3 : 0);
             const hit = segCircle(h.x, h.baseY + 16, h.x, tip, b.sprite.x, b.sprite.y, reach);
             if (hit && (!best || hit.t < best.t)) best = { ...hit, bubble: b };
@@ -649,20 +652,20 @@ export default class GameScene extends Phaser.Scene {
               // the brazier head bursts, taking its neighbours with it
               for (const b of [...this.bubbles]) {
                 if (!b.alive) continue;
-                if (Phaser.Math.Distance.Between(best.x, best.y, b.sprite.x, b.sprite.y) < 36) {
+                if (Phaser.Math.Distance.Between(best.x, best.y, b.sprite.x, b.sprite.y) < BAL.harpoon.flail.blastRadius) {
                   this.popBubble(b, b.sprite.x, b.sprite.y);
                 }
               }
               this.burst(best.x, best.y, 0xff9a52, 16, 140);
               this.ring(best.x, best.y, 0xffb066, 2.4);
               this.shake(130, 0.006);
-              h.hitCd = 0.14;
+              h.hitCd = BAL.harpoon.flail.hitCooldown;
               h.state = 'back';
             } else if (h.kind === 'lance') {
               // the lance does not stop at the first orb
-              h.hitCd = 0.1;
+              h.hitCd = BAL.harpoon.lance.hitCooldown;
             } else {
-              h.hitCd = 0.07;
+              h.hitCd = BAL.harpoon.default.hitCooldown;
               h.state = 'back';
             }
           }
@@ -801,7 +804,7 @@ export default class GameScene extends Phaser.Scene {
     this.pickupGroup.add(spr);
 
     this.burst(spr.x, spr.y, PICKUPS[key].color, 7, 46);
-    const pk = { id: this.pickupId++, key, sprite: spr, glow, x: spr.x, y: spr.y, life: 14 };
+    const pk = { id: this.pickupId++, key, sprite: spr, glow, x: spr.x, y: spr.y, life: BAL.pickups.groundLifetime };
     this.pickups.push(pk);
     this.tweens.add({ targets: [spr, glow], y: '-=3', duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     return pk;
@@ -837,32 +840,32 @@ export default class GameScene extends Phaser.Scene {
     this.floatText(pk.x, pk.y - 10, PICKUPS[pk.key].name, color);
 
     if (pk.key === 'coin') {
-      this.score += 250;
+      this.score += BAL.scoring.coinScore;
     } else if (pk.key === 'heart') {
-      player.lives = Math.min(5, player.lives + 1);
+      player.lives = Math.min(BAL.player.maxLives, player.lives + 1);
     } else if (pk.key === 'shield') {
       player.shield = true;
     } else if (pk.key === 'rapid') {
-      player.rapid = 18;
+      player.rapid = BAL.pickups.rapidSeconds;
     } else if (pk.key === 'double') {
-      player.twin = 20;
+      player.twin = BAL.pickups.twinSeconds;
     } else if (pk.key === 'boots') {
-      player.boots = 20;
+      player.boots = BAL.pickups.bootsSeconds;
     } else if (pk.key === 'rimewand') {
       player.weapon = 'lance';
-      player.weaponT = 12;
+      player.weaponT = BAL.pickups.rimewandSeconds;
     } else if (pk.key === 'flail') {
       player.weapon = 'flail';
-      player.weaponT = 14;
+      player.weaponT = BAL.pickups.flailSeconds;
     } else if (pk.key === 'sticky') {
-      player.sticky = 16;
+      player.sticky = BAL.pickups.anchorSeconds;
     } else if (pk.key === 'hoarfrost') {
-      this.freezeT = FROST_TIME;
+      this.freezeT = BAL.pickups.frostSeconds;
       this.cameras.main.flash(180, 150, 190, 255);
       this.floatText(240, 74, 'THE HALL GOES COLD', 0xa6b8ff);
     } else if (pk.key === 'sands') {
-      this.elapsed = Math.max(0, this.elapsed - 8);
-      this.floatText(pk.x, pk.y - 24, '8S REWOUND', 0xd9c48a);
+      this.elapsed = Math.max(0, this.elapsed - BAL.pickups.sandsRewindSeconds);
+      this.floatText(pk.x, pk.y - 24, `${BAL.pickups.sandsRewindSeconds}S REWOUND`, 0xd9c48a);
     }
     this.netEvents.push({ k: 'pickup', x: pk.x, y: pk.y, c: color });
   }
@@ -973,7 +976,7 @@ export default class GameScene extends Phaser.Scene {
     for (const p of this.players) {
       if (p.downed) continue;
       const input = this.readInput(p, dt);
-      const speed = 118 * (p.boots > 0 ? 1.35 : 1);
+      const speed = BAL.player.moveSpeed * (p.boots > 0 ? BAL.player.bootsSpeedMultiplier : 1);
       const body = p.sprite.body;
       const target = input.dir * speed;
       body.setVelocityX(Phaser.Math.Linear(body.velocity.x, target, Math.min(1, dt * 16)));
@@ -1037,7 +1040,7 @@ export default class GameScene extends Phaser.Scene {
     if (p.invuln > 0 || p.downed) return;
     if (p.shield) {
       p.shield = false;
-      p.invuln = 1.1;
+      p.invuln = BAL.player.shieldInvulnerability;
       audio.sfx('shield');
       this.burst(p.sprite.x, p.sprite.y - 10, 0xb79ce8, 16, 120);
       this.floatText(p.sprite.x, p.sprite.y - 30, 'WARD HELD', 0xb79ce8);
@@ -1054,7 +1057,7 @@ export default class GameScene extends Phaser.Scene {
     this.shake(280, 0.012);
     this.burst(p.sprite.x, p.sprite.y - 10, 0xe8615a, 20, 140);
     this.netEvents.push({ k: 'hurt', x: p.sprite.x, y: p.sprite.y });
-    p.invuln = 2.2;
+    p.invuln = BAL.player.hurtInvulnerability;
     p.sprite.setAlpha(1);
 
     if (b?.sprite?.body) {
@@ -1153,7 +1156,7 @@ export default class GameScene extends Phaser.Scene {
     this.cameras.main.flash(360, 255, 200, 140);
     this.boss = null;
     if (this.endless) audio.playMusic(this.worldDef.key);
-    this.score += 1500;
+    this.score += BAL.scoring.bossScore;
     this.floatText(240, 120, 'THE WARDEN FALLS', COL.gold);
     this.netEvents.push({ k: 'bossdown', x, y });
   }
@@ -1293,7 +1296,7 @@ export default class GameScene extends Phaser.Scene {
     if (this.frenzy && this.phase === 'play') {
       this.frenzySpawn = (this.frenzySpawn ?? 10) - dt;
       if (this.frenzySpawn <= 0) {
-        this.frenzySpawn = 12;
+        this.frenzySpawn = BAL.frenzy.spawnInterval;
         const types = ['orb', 'thorn', 'ember', 'wraith'];
         const t = types[Math.floor(Math.random() * types.length)];
         this.spawnBubble(40 + Math.random() * (W - 80), 40, 1, t);
@@ -1305,13 +1308,13 @@ export default class GameScene extends Phaser.Scene {
   triggerFrenzy() {
     if (this.frenzy) return;
     this.frenzy = true;
-    this.frenzySpawn = 6;
+    this.frenzySpawn = BAL.frenzy.firstSpawnDelay;
     audio.sfx('boss');
     this.cameras.main.flash(240, 160, 30, 20);
     this.showBanner('THE ORBS ARE ANGRY', COL.rust, 2200);
     for (const b of this.bubbles) {
       if (b.sprite?.body) {
-        b.sprite.body.velocity.scale(1.15);
+        b.sprite.body.velocity.scale(BAL.frenzy.orbSpeedMultiplier);
         b.sprite.setTint(0xffb0a0);
       }
     }
@@ -1395,7 +1398,7 @@ export default class GameScene extends Phaser.Scene {
   updateFrenzy() {
     // a little breathing room before the orbs get angry
     if (this.endless) return;
-    if (!this.level.boss && !this.frenzy && this.elapsed >= this.level.frenzy + 15) this.triggerFrenzy();
+    if (!this.level.boss && !this.frenzy && this.elapsed >= this.level.frenzy + BAL.frenzy.graceAfterPar) this.triggerFrenzy();
   }
 
   checkClear() {
@@ -1406,7 +1409,7 @@ export default class GameScene extends Phaser.Scene {
 
     if (this.endless) {
       this.phase = 'clearing';
-      this.score += 200 + this.wave * 60;
+      this.score += BAL.scoring.waveBonusBase + this.wave * BAL.scoring.waveBonusPerWave;
       this.floatText(240, 74, `WAVE ${this.wave} CLEARED`, COL.gold);
       this.time.delayedCall(1100, () => {
         if (this.phase !== 'clearing') return;
@@ -1488,9 +1491,9 @@ export default class GameScene extends Phaser.Scene {
     let parts = null;
     if (win) {
       const time = Math.max(1, Math.round(this.elapsed));
-      const parBonus = Math.max(0, this.level.par - time) * 15;
-      const lifeBonus = this.players.reduce((a, p) => a + p.lives * 180, 0);
-      const perfection = this.deaths === 0 ? 500 : 0;
+      const parBonus = Math.max(0, this.level.par - time) * BAL.scoring.parBonusPerSecond;
+      const lifeBonus = this.players.reduce((a, p) => a + p.lives * BAL.scoring.lifeBonusPerWard, 0);
+      const perfection = this.deaths === 0 ? BAL.scoring.flawlessBonus : 0;
       bonus = parBonus + lifeBonus + perfection;
       this.score += bonus;
       parts = { par: parBonus, lives: lifeBonus, pristine: perfection };
@@ -1734,12 +1737,12 @@ export default class GameScene extends Phaser.Scene {
     if (d.reviveT > 0) {
       this.reviveGfx.lineStyle(2, 0x9ff0e0, 0.95);
       this.reviveGfx.beginPath();
-      this.reviveGfx.arc(at, FLOOR - 6, 13, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * d.reviveT) / 3, false);
+      this.reviveGfx.arc(at, FLOOR - 6, 13, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * d.reviveT) / BAL.player.reviveSeconds, false);
       this.reviveGfx.strokePath();
     }
     this.reviveHint.setVisible(near).setPosition(at, FLOOR - 34);
 
-    if (d.reviveT < 3) return;
+    if (d.reviveT < BAL.player.reviveSeconds) return;
     d.downed = false;
     d.lives = 1;
     d.reviveT = 0;
@@ -1751,7 +1754,7 @@ export default class GameScene extends Phaser.Scene {
     d.shadow?.setVisible(true).setPosition(at, FLOOR - 1);
     this.burst(at, FLOOR - 10, 0x9ff0e0, 24, 140);
     this.floatText(at, FLOOR - 40, 'REVIVED', COL.cool);
-    this.score += 400;
+    this.score += BAL.player.reviveScore;
     audio.sfx('shield');
     this.cameras.main.flash(150, 120, 220, 200);
     this.reviveGfx.clear();
