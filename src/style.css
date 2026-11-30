@@ -1,0 +1,144 @@
+:root {
+  --ink: #0a0710;
+  --bone: #e9dcc0;
+  --gold: #f2c14e;
+  --gold-dim: #a07d3e;
+  --rust: #c8593a;
+  --stone: #241c30;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: #07050c;
+  color: var(--bone);
+  font-family: 'Courier New', ui-monospace, monospace;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 8px;
+  background:
+    radial-gradient(90% 70% at 50% -10%, #2a1a24 0%, #100a18 45%, #050308 100%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.012) 0 1px, transparent 1px 3px),
+    #050308;
+}
+
+#shell {
+  position: relative;
+  width: min(100%, calc((100vh - 54px) * 1.7778));
+  width: min(100%, calc((100dvh - 54px) * 1.7778));
+  aspect-ratio: 16 / 9;
+  border-radius: 2px;
+  box-shadow:
+    0 0 0 1px #050308,
+    0 0 0 2px rgba(224, 178, 90, 0.28),
+    0 0 0 3px #0b0710,
+    inset 0 0 0 1px rgba(224, 178, 90, 0.12),
+    0 30px 64px -20px rgba(0, 0, 0, 0.92),
+    0 0 110px -34px rgba(200, 89, 58, 0.5);
+  overflow: hidden;
+  background: #08060d;
+}
+
+#game {
+  width: 100%;
+  height: 100%;
+}
+
+#game canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  touch-action: none;
+}
+
+#boot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background:
+    radial-gradient(60% 50% at 50% 45%, #17101f 0%, #08060d 70%);
+  transition: opacity 0.35s ease;
+  z-index: 4;
+}
+
+#boot.gone {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.boot-mark {
+  font-weight: 700;
+  letter-spacing: 0.42em;
+  font-size: clamp(14px, 2.4vw, 26px);
+  color: var(--gold);
+  text-shadow: 0 0 22px rgba(242, 193, 78, 0.35);
+}
+
+.boot-mark::after {
+  content: '';
+  display: block;
+  height: 1px;
+  margin: 10px auto 0;
+  width: 62%;
+  background: linear-gradient(90deg, transparent, rgba(224, 178, 90, 0.75), transparent);
+}
+
+.boot-sub {
+  font-size: 10px;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: #6d5b78;
+}
+
+#hint {
+  margin: 12px 0 0;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #6b5a74;
+  text-align: center;
+  user-select: none;
+}
+
+#hint span {
+  color: var(--gold-dim);
+  padding: 1px 4px;
+  border: 1px solid rgba(160, 125, 62, 0.35);
+  border-radius: 2px;
+  background: rgba(14, 10, 20, 0.7);
+  letter-spacing: 0.12em;
+}
+
+@media (max-width: 720px) {
+  #hint {
+    display: none;
+  }
+  #shell {
+    width: 100%;
+    box-shadow: none;
+  }
+  body {
+    padding: 0;
+  }
+}
